@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>四維超立方體模擬器 | 4D Tesseract</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* 深空背景微光 */
+    .space-bg {
+      background:
+        radial-gradient(circle at 35% 45%, rgba(168, 85, 247, 0.12) 0%, transparent 48%),
+        radial-gradient(circle at 68% 32%, rgba(0, 210, 255, 0.09) 0%, transparent 45%),
+        radial-gradient(circle at 50% 80%, rgba(255, 77, 109, 0.08) 0%, transparent 50%),
+        #090d16;
+    }
+
+    /* 玻璃擬態面板 */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      border: 2px solid #a855f7;
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.6);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #ffffff;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      border: 2px solid #a855f7;
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.6);
+      transition: transform 0.15s ease;
+    }
+
+    /* w 軸顏色漸層條 */
+    .w-gradient-bar {
+      background: linear-gradient(90deg, #00d2ff 0%, #a855f7 50%, #ff4d6d 100%);
+    }
+
+    /* 捲軸美化 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.45);
+    }
+
+    canvas {
+      touch-action: none; /* 防止手機拖曳時觸發頁面捲動 */
+      display: block;
+    }
+  </style>
+</head>
+<body class="space-bg min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+
+  <!-- 主容器：桌面端左右分欄，行動端上下堆疊 -->
+  <div class="flex flex-col lg:flex-row w-full flex-1 lg:h-full overflow-hidden">
+
+    <!-- 左側 / 上方：互動畫布區 -->
+    <main class="relative flex-1 min-h-[62vh] lg:min-h-0 flex flex-col">
+
+      <!-- 頂部浮動列：標題與拖曳模式切換 -->
+      <header class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto shadow-lg">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-[#00d2ff] via-[#a855f7] to-[#ff4d6d] shadow-[0_0_10px_#a855f7]"></span>
+            <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">四維超立方體模擬器</h1>
+            <span class="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/10 text-slate-300">4D Tesseract</span>
+          </div>
+        </div>
+
+        <!-- 畫布拖曳模式切換 -->
+        <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto shadow-lg">
+          <button id="mode4DBtn"
+            class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all bg-purple-500/80 text-white shadow-[0_0_14px_rgba(168,85,247,0.45)]">
+            4D 翻轉拖曳 (XW / YW)
+          </button>
+          <button id="mode3DBtn"
+            class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-white/10">
+            3D 視角拖曳 (XZ / YZ)
+          </button>
+        </div>
+      </header>
+
+      <!-- HTML5 Canvas 容器 -->
+      <div id="canvasContainer" class="relative w-full flex-1 cursor-grab active:cursor-grabbing">
+        <canvas id="tesseractCanvas" class="w-full h-full"></canvas>
+      </div>
+
+      <!-- 底部浮動列：w 軸顏色圖例 + 教學提示 -->
+      <div class="absolute bottom-3 left-3 right-3 z-10 flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5 pointer-events-none">
+
+        <!-- w 軸深度顏色圖例 -->
+        <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto shadow-lg sm:min-w-[300px]">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-200 mb-1.5">
+            <span>w 軸深度顏色圖例（第四維度）</span>
+            <span id="zoomDisplay" class="text-[11px] text-slate-400">縮放 100%</span>
+          </div>
+          <div class="w-gradient-bar h-2.5 rounded-full w-full shadow-inner"></div>
+          <div class="flex items-center justify-between text-[11px] mt-1.5 font-medium">
+            <span class="text-[#00d2ff]">藍色 (w = -1 較遠)</span>
+            <span class="text-[#c084fc]">紫色 (w = 0)</span>
+            <span class="text-[#ff4d6d]">紅色 (w = +1 較近)</span>
+          </div>
+        </div>
+
+        <!-- 簡潔教學提示框 -->
+        <div class="glass-panel rounded-2xl px-3.5 py-2.5 pointer-events-auto shadow-lg max-w-md hidden md:block">
+          <p class="text-xs leading-relaxed text-slate-300">
+            <span class="text-purple-300 font-semibold">觀察技巧：</span>
+            試著拖曳畫面或開啟「經典翻轉」，觀察內層的<span class="text-[#00d2ff] font-medium">藍色小立方體</span>如何變大並往外翻轉成<span class="text-[#ff4d6d] font-medium">紅色大立方體</span>——它們其實一樣大，只是在 w 軸上的遠近（顏色）改變了。
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右側 / 下方：控制面板 -->
+    <aside class="glass-panel w-full lg:w-[360px] xl:w-[380px] flex flex-col border-t lg:border-t-0 lg:border-l border-slate-700/40 lg:h-full overflow-hidden">
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 space-y-5">
+
+        <!-- 行動端顯示的教學提示 -->
+        <div class="md:hidden rounded-2xl bg-slate-800/60 border border-slate-700/50 p-3">
+          <p class="text-xs leading-relaxed text-slate-300">
+            <span class="text-purple-300 font-semibold">觀察技巧：</span>
+            試著拖曳畫面或開啟「經典翻轉」，觀察內層的<span class="text-[#00d2ff] font-medium">藍色小立方體</span>如何變大並往外翻轉成<span class="text-[#ff4d6d] font-medium">紅色大立方體</span>——它們其實一樣大，只是在 w 軸上的遠近（顏色）改變了。
+          </p>
+        </div>
+
+        <!-- 區塊 1：播放控制與透視輔助 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">動態播放與拆解輔助</h2>
+            <span id="statusBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">自動旋轉中</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="playPauseBtn"
+              class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-sm font-medium shadow-md transition-all active:scale-95">
+              <span id="playPauseIcon">⏸</span>
+              <span id="playPauseText">暫停旋轉</span>
+            </button>
+
+            <button id="highlightCellsBtn"
+              class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-200 text-xs sm:text-sm font-medium transition-all active:scale-95">
+              <span>🧊</span>
+              <span>標記一對 3D 立方體牆面</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 區塊 2：快速預設模式 -->
+        <section class="space-y-2.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">快速預設模式</h2>
+          <div class="grid grid-cols-3 gap-2">
+            <button id="presetClassicBtn"
+              class="px-2.5 py-2 rounded-xl bg-slate-800/70 hover:bg-purple-500/25 border border-slate-700/70 hover:border-purple-400/50 text-xs font-medium text-slate-200 transition-all active:scale-95">
+              經典翻轉<br><span class="text-[10px] text-slate-400">(XW)</span>
+            </button>
+            <button id="presetDoubleBtn"
+              class="px-2.5 py-2 rounded-xl bg-slate-800/70 hover:bg-purple-500/25 border border-slate-700/70 hover:border-purple-400/50 text-xs font-medium text-slate-200 transition-all active:scale-95">
+              雙重旋轉<br><span class="text-[10px] text-slate-400">(XW + YZ)</span>
+            </button>
+            <button id="presetResetBtn"
+              class="px-2.5 py-2 rounded-xl bg-slate-800/70 hover:bg-rose-500/20 border border-slate-700/70 hover:border-rose-400/50 text-xs font-medium text-slate-200 transition-all active:scale-95">
+              靜止透視<br><span class="text-[10px] text-slate-400">(重設)</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 區塊 3：速度與 w 軸透視強度 -->
+        <section class="space-y-3.5 rounded-2xl bg-slate-900/50 border border-slate-700/40 p-3.5">
+          <div>
+            <div class="flex justify-between text-xs mb-1.5">
+              <span class="text-slate-300 font-medium">自動旋轉速度</span>
+              <span id="speedVal" class="text-purple-300 font-mono">1.0x</span>
+            </div>
+            <input id="speedSlider" type="range" min="0.1" max="3.0" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1.5">
+              <span class="text-slate-300 font-medium">w 軸透視強度（內外大小反差）</span>
+              <span id="wDistVal" class="text-cyan-300 font-mono">標準</span>
+            </div>
+            <!-- 數值越大代表透視越強烈（wDist 越接近物體） -->
+            <input id="wPerspSlider" type="range" min="2.2" max="5.0" step="0.05" value="3.0" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+              <span>強烈反差 (近距離)</span>
+              <span>平緩 (遠距離)</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 區塊 4：六個獨立旋轉平面手動滑桿 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">4D 旋轉平面（由內往外翻轉）</h2>
+            <span class="text-[10px] text-rose-300/90">含 w 軸</span>
+          </div>
+
+          <div class="space-y-2.5 rounded-2xl bg-slate-900/40 border border-slate-700/40 p-3">
+            <!-- XW -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-200 font-medium">XW 平面</span>
+                <span id="valXW" class="font-mono text-rose-300">0°</span>
+              </div>
+              <input id="sliderXW" data-plane="xw" type="range" min="0" max="360" step="1" value="0" class="angle-slider w-full" />
+            </div>
+            <!-- YW -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-200 font-medium">YW 平面</span>
+                <span id="valYW" class="font-mono text-rose-300">0°</span>
+              </div>
+              <input id="sliderYW" data-plane="yw" type="range" min="0" max="360" step="1" value="0" class="angle-slider w-full" />
+            </div>
+            <!-- ZW -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-200 font-medium">ZW 平面</span>
+                <span id="valZW" class="font-mono text-rose-300">0°</span>
+              </div>
+              <input id="sliderZW" data-plane="zw" type="range" min="0" max="360" step="1" value="0" class="angle-slider w-full" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">3D 空間旋轉平面（傳統視角）</h2>
+            <span class="text-[10px] text-cyan-300/90">純 3D</span>
+          </div>
+
+          <div class="space-y-2.5 rounded-2xl bg-slate-900/40 border border-slate-700/40 p-3">
+            <!-- XY -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-200 font-medium">XY 平面</span>
+                <span id="valXY" class="font-mono text-cyan-300">0°</span>
+              </div>
+              <input id="sliderXY" data-plane="xy" type="range" min="0" max="360" step="1" value="0" class="angle-slider w-full" />
+            </div>
+            <!-- XZ -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-200 font-medium">XZ 平面</span>
+                <span id="valXZ" class="font-mono text-cyan-300">25°</span>
+              </div>
+              <input id="sliderXZ" data-plane="xz" type="range" min="0" max="360" step="1" value="25" class="angle-slider w-full" />
+            </div>
+            <!-- YZ -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-200 font-medium">YZ 平面</span>
+                <span id="valYZ" class="font-mono text-cyan-300">18°</span>
+              </div>
+              <input id="sliderYZ" data-plane="yz" type="range" min="0" max="360" step="1" value="18" class="angle-slider w-full" />
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * 四維超立方體（Tesseract）互動模擬器
+     * 完整實作 4D 幾何頂點、邊、3D 胞面、六軸旋轉矩陣與雙重透視投影 (4D -> 3D -> 2D)
+     */
+
+    (function () {
+      // ==========================================
+      // 1. DOM 元素參照
+      // ==========================================
+      const canvas = document.getElementById('tesseractCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasContainer = document.getElementById('canvasContainer');
+
+      const mode4DBtn = document.getElementById('mode4DBtn');
+      const mode3DBtn = document.getElementById('mode3DBtn');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseText = document.getElementById('playPauseText');
+      const statusBadge = document.getElementById('statusBadge');
+      const highlightCellsBtn = document.getElementById('highlightCellsBtn');
+
+      const presetClassicBtn = document.getElementById('presetClassicBtn');
+      const presetDoubleBtn = document.getElementById('presetDoubleBtn');
+      const presetResetBtn = document.getElementById('presetResetBtn');
+
+      const speedSlider = document.getElementById('speedSlider');
+      const speedVal = document.getElementById('speedVal');
+      const wPerspSlider = document.getElementById('wPerspSlider');
+      const wDistVal = document.getElementById('wDistVal');
+      const zoomDisplay = document.getElementById('zoomDisplay');
+
+      const angleSliders = {
+        xw: document.getElementById('sliderXW'),
+        yw: document.getElementById('sliderYW'),
+        zw: document.getElementById('sliderZW'),
+        xy: document.getElementById('sliderXY'),
+        xz: document.getElementById('sliderXZ'),
+        yz: document.getElementById('sliderYZ')
+      };
+
+      const angleLabels = {
+        xw: document.getElementById('valXW'),
+        yw: document.getElementById('valYW'),
+        zw: document.getElementById('valZW'),
+        xy: document.getElementById('valXY'),
+        xz: document.getElementById('valXZ'),
+        yz: document.getElementById('valYZ')
+      };
+
+      // ==========================================
+      // 2. 建立四維超立方體幾何資料 (16 頂點, 32 邊, 2 個對向 3D 立方體牆面)
+      // ==========================================
+      const vertices4D = [];
+      for (let i = 0; i < 16; i++) {
+        vertices4D.push({
+          x: (i & 1) ? 1 : -1,
+          y: (i & 2) ? 1 : -1,
+          z: (i & 4) ? 1 : -1,
+          w: (i & 8) ? 1 : -1
+        });
+      }
+
+      // 32 條邊：兩頂點僅有一個座標軸符號不同（位元漢明距離為 1）
+      const edges = [];
+      for (let i = 0; i < 16; i++) {
+        for (let j = i + 1; j < 16; j++) {
+          const diff = i ^ j;
+          // 檢查 diff 是否為 2 的冪次（代表只有 1 個 bit 不同）
+          if (diff && (diff & (diff - 1)) === 0) {
+            edges.push([i, j]);
+          }
+        }
+      }
+
+      // 輔助函式：根據座標 (-1 或 +1) 找出對應的頂點索引
+      function findVertexIndex(x, y, z, w) {
+        return (x > 0 ? 1 : 0) | (y > 0 ? 2 : 0) | (z > 0 ? 4 : 0) | (w > 0 ? 8 : 0);
+      }
+
+      // 建立一對對向的 3D 立方體牆面（初始 w = +1 與 w = -1），每個立方體有 6 個正方形面
+      const highlightedFaces = [];
+      [-1, 1].forEach((wVal) => {
+        // 前後 (z = ±1)
+        [-1, 1].forEach((zVal) => {
+          highlightedFaces.push([
+            findVertexIndex(-1, -1, zVal, wVal),
+            findVertexIndex(1, -1, zVal, wVal),
+            findVertexIndex(1, 1, zVal, wVal),
+            findVertexIndex(-1, 1, zVal, wVal)
+          ]);
+        });
+        // 左右 (x = ±1)
+        [-1, 1].forEach((xVal) => {
+          highlightedFaces.push([
+            findVertexIndex(xVal, -1, -1, wVal),
+            findVertexIndex(xVal, 1, -1, wVal),
+            findVertexIndex(xVal, 1, 1, wVal),
+            findVertexIndex(xVal, -1, 1, wVal)
+          ]);
+        });
+        // 上下 (y = ±1)
+        [-1, 1].forEach((yVal) => {
+          highlightedFaces.push([
+            findVertexIndex(-1, yVal, -1, wVal),
+            findVertexIndex(1, yVal, -1, wVal),
+            findVertexIndex(1, yVal, 1, wVal),
+            findVertexIndex(-1, yVal, 1, wVal)
+          ]);
+        });
+      });
+
+      // ==========================================
+      // 3. 模擬器狀態管理
+      // ==========================================
+      const DEG2RAD = Math.PI / 180;
+      const RAD2DEG = 180 / Math.PI;
+
+      const state = {
+        // 六個獨立旋轉平面角度（弧度）
+        angles: {
+          xw: 0,
+          yw: 0,
+          zw: 0,
+          xy: 0,
+          xz: 25 * DEG2RAD,
+          yz: 18 * DEG2RAD
+        },
+        // 自動旋轉速率（弧度/秒）
+        autoRates: {
+          xw: 0.55,
+          yw: 0.0,
+          zw: 0.0,
+          xy: 0.0,
+          xz: 0.22,
+          yz: 0.0
+        },
+        isPlaying: true,
+        speedMultiplier: 1.0,
+        dragMode: '4D', // '4D' (XW/YW) 或 '3D' (XZ/YZ)
+        highlightCells: false,
+        wDist: 3.0,      // 4D 投影視距
+        zDist: 4.5,      // 3D 投影視距
+        zoom: 1.0,       // 畫面縮放倍率
+        isDragging: false,
+        lastPointer: { x: 0, y: 0 },
+        pinchStartDist: null,
+        pinchStartZoom: 1.0
+      };
+
+      // ==========================================
+      // 4. 顏色計算：w 軸深度對應 (藍 -> 紫 -> 紅)
+      // ==========================================
+      const COLOR_FAR = { r: 0, g: 210, b: 255 };    // #00d2ff (w = -1)
+      const COLOR_MID = { r: 168, g: 85, b: 247 };   // #a855f7 (w = 0)
+      const COLOR_NEAR = { r: 255, g: 77, b: 109 };  // #ff4d6d (w = +1)
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      /**
+       * 根據當前的 w 座標回傳 RGB 物件
+       * 將 w 歸一化到 [-1.2, 1.2] 區間，使顏色過渡更飽滿清晰
+       */
+      function getWColor(w) {
+        const clamped = Math.max(-1, Math.min(1, w / 1.15));
+        let r, g, b;
+        if (clamped < 0) {
+          const t = clamped + 1; // 0 (遠) -> 1 (中)
+          r = Math.round(lerp(COLOR_FAR.r, COLOR_MID.r, t));
+          g = Math.round(lerp(COLOR_FAR.g, COLOR_MID.g, t));
+          b = Math.round(lerp(COLOR_FAR.b, COLOR_MID.b, t));
+        } else {
+          const t = clamped; // 0 (中) -> 1 (近)
+          r = Math.round(lerp(COLOR_MID.r, COLOR_NEAR.r, t));
+          g = Math.round(lerp(COLOR_MID.g, COLOR_NEAR.g, t));
+          b = Math.round(lerp(COLOR_MID.b, COLOR_NEAR.b, t));
+        }
+        return { r, g, b };
+      }
+
+      function rgbaStr(c, alpha) {
+        return `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha.toFixed(3)})`;
+      }
+
+      // ==========================================
+      // 5. 4D 旋轉與投影數學核心
+      // ==========================================
+      function rotate4D(v, a) {
+        let { x, y, z, w } = v;
+        let cos, sin, t1, t2;
+
+        // 4D 平面旋轉：XW
+        if (a.xw !== 0) {
+          cos = Math.cos(a.xw); sin = Math.sin(a.xw);
+          t1 = x * cos - w * sin;
+          t2 = x * sin + w * cos;
+          x = t1; w = t2;
+        }
+        // 4D 平面旋轉：YW
+        if (a.yw !== 0) {
+          cos = Math.cos(a.yw); sin = Math.sin(a.yw);
+          t1 = y * cos - w * sin;
+          t2 = y * sin + w * cos;
+          y = t1; w = t2;
+        }
+        // 4D 平面旋轉：ZW
+        if (a.zw !== 0) {
+          cos = Math.cos(a.zw); sin = Math.sin(a.zw);
+          t1 = z * cos - w * sin;
+          t2 = z * sin + w * cos;
+          z = t1; w = t2;
+        }
+        // 3D 平面旋轉：XY
+        if (a.xy !== 0) {
+          cos = Math.cos(a.xy); sin = Math.sin(a.xy);
+          t1 = x * cos - y * sin;
+          t2 = x * sin + y * cos;
+          x = t1; y = t2;
+        }
+        // 3D 平面旋轉：XZ
+        if (a.xz !== 0) {
+          cos = Math.cos(a.xz); sin = Math.sin(a.xz);
+          t1 = x * cos - z * sin;
+          t2 = x * sin + z * cos;
+          x = t1; z = t2;
+        }
+        // 3D 平面旋轉：YZ
+        if (a.yz !== 0) {
+          cos = Math.cos(a.yz); sin = Math.sin(a.yz);
+          t1 = y * cos - z * sin;
+          t2 = y * sin + z * cos;
+          y = t1; z = t2;
+        }
+
+        return { x, y, z, w };
+      }
+
+      // ==========================================
+      // 6. 畫布尺寸與高解析度 (HiDPI) 適配
+      // ==========================================
+      let canvasWidth = 0;
+      let canvasHeight = 0;
+
+      function resizeCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvasWidth = rect.width;
+        canvasHeight = rect.height;
+        canvas.width = Math.round(canvasWidth * dpr);
+        canvas.height = Math.round(canvasHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // ==========================================
+      // 7. 渲染主迴圈
+      // ==========================================
+      function normalizeDeg(rad) {
+        let deg = Math.round((rad * RAD2DEG) % 360);
+        if (deg < 0) deg += 360;
+        return deg;
+      }
+
+      function syncSlidersUI() {
+        for (const plane in angleSliders) {
+          const deg = normalizeDeg(state.angles[plane]);
+          angleSliders[plane].value = deg;
+          angleLabels[plane].textContent = `${deg}°`;
+        }
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+        const cx = canvasWidth / 2;
+        const cy = canvasHeight / 2;
+        const baseScale = Math.min(canvasWidth, canvasHeight) * 0.48 * state.zoom;
+
+        // 1. 計算所有 16 個頂點的旋轉與投影
+        const projected = vertices4D.map((v) => {
+          const r = rotate4D(v, state.angles);
+
+          // 4D -> 3D 透視投影
+          const scale4D = 1 / Math.max(0.35, state.wDist - r.w);
+          const x3 = r.x * scale4D;
+          const y3 = r.y * scale4D;
+          const z3 = r.z * scale4D;
+
+          // 3D -> 2D 透視投影
+          const fov = 3.6;
+          const scale3D = fov / Math.max(0.5, state.zDist - z3);
+          const sx = cx + x3 * scale3D * baseScale;
+          const sy = cy - y3 * scale3D * baseScale;
+
+          const color = getWColor(r.w);
+          const depthFactor = scale4D * scale3D; // 用於調變線寬與節點大小
+
+          return {
+            sx,
+            sy,
+            x3,
+            y3,
+            z3,
+            w: r.w,
+            color,
+            depthFactor
+          };
+        });
+
+        // 2. 若開啟「標記一對 3D 立方體牆面」，使用畫家演算法由遠到近繪製半透明面
+        if (state.highlightCells) {
+          const facesToDraw = highlightedFaces.map((indices) => {
+            const pts = indices.map((idx) => projected[idx]);
+            const avgZ = (pts[0].z3 + pts[1].z3 + pts[2].z3 + pts[3].z3) / 4;
+            const avgW = (pts[0].w + pts[1].w + pts[2].w + pts[3].w) / 4;
+            return { pts, avgZ, avgW };
+          });
+
+          // 依深度排序（較遠的先畫）
+          facesToDraw.sort((a, b) => (a.avgZ + a.avgW * 0.5) - (b.avgZ + b.avgW * 0.5));
+
+          facesToDraw.forEach(({ pts, avgW }) => {
+            const faceColor = getWColor(avgW);
+            ctx.beginPath();
+            ctx.moveTo(pts[0].sx, pts[0].sy);
+            ctx.lineTo(pts[1].sx, pts[1].sy);
+            ctx.lineTo(pts[2].sx, pts[2].sy);
+            ctx.lineTo(pts[3].sx, pts[3].sy);
+            ctx.closePath();
+
+            // 較近的牆面稍微明顯，較遠的較柔和
+            const alpha = 0.09 + Math.max(0, Math.min(1, (avgW + 1.2) / 2.4)) * 0.14;
+            ctx.fillStyle = rgbaStr(faceColor, alpha);
+            ctx.fill();
+
+            ctx.strokeStyle = rgbaStr(faceColor, alpha + 0.12);
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          });
+        }
+
+        // 3. 繪製 32 條邊（由遠到近排序，並使用兩端點的 w 顏色建立線性漸層）
+        const edgesToDraw = edges.map(([i, j]) => {
+          const p1 = projected[i];
+          const p2 = projected[j];
+          const avgDepth = (p1.z3 + p2.z3) * 0.5 + (p1.w + p2.w) * 0.35;
+          return { p1, p2, avgDepth };
+        });
+
+        edgesToDraw.sort((a, b) => a.avgDepth - b.avgDepth);
+
+        ctx.lineCap = 'round';
+        edgesToDraw.forEach(({ p1, p2 }) => {
+          const avgDepthFactor = (p1.depthFactor + p2.depthFactor) * 0.5;
+          const avgW = (p1.w + p2.w) * 0.5;
+
+          // 根據深度調變透明度與線寬
+          const opacity = Math.max(0.28, Math.min(0.98, 0.42 + (avgW + 1.2) * 0.25));
+          const lineWidth = Math.max(1.1, Math.min(4.2, avgDepthFactor * 4.8));
+
+          const grad = ctx.createLinearGradient(p1.sx, p1.sy, p2.sx, p2.sy);
+          grad.addColorStop(0, rgbaStr(p1.color, opacity));
+          grad.addColorStop(1, rgbaStr(p2.color, opacity));
+
+          ctx.beginPath();
+          ctx.moveTo(p1.sx, p1.sy);
+          ctx.lineTo(p2.sx, p2.sy);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = lineWidth;
+          ctx.stroke();
+        });
+
+        // 4. 繪製 16 個發光頂點（由遠到近排序）
+        const nodesToDraw = [...projected].sort((a, b) => (a.z3 + a.w * 0.4) - (b.z3 + b.w * 0.4));
+
+        nodesToDraw.forEach((p) => {
+          const radius = Math.max(2.6, Math.min(7.5, p.depthFactor * 9.5));
+
+          // 外層柔和光暈
+          const glowGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, radius * 2.8);
+          glowGrad.addColorStop(0, rgbaStr(p.color, 0.75));
+          glowGrad.addColorStop(0.5, rgbaStr(p.color, 0.22));
+          glowGrad.addColorStop(1, rgbaStr(p.color, 0));
+
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, radius * 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = glowGrad;
+          ctx.fill();
+
+          // 核心亮點
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, radius, 0, Math.PI * 2);
+          ctx.fillStyle = rgbaStr(p.color, 0.98);
+          ctx.fill();
+
+          // 中心高光白點
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, radius * 0.4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.fill();
+        });
+      }
+
+      // 動畫主迴圈
+      let lastTime = performance.now();
+      function animate(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05); // 避免切換分頁後跳躍過大
+        lastTime = now;
+
+        if (state.isPlaying && !state.isDragging) {
+          for (const plane in state.autoRates) {
+            if (state.autoRates[plane] !== 0) {
+              state.angles[plane] += state.autoRates[plane] * state.speedMultiplier * dt;
+            }
+          }
+          syncSlidersUI();
+        }
+
+        render();
+        requestAnimationFrame(animate);
+      }
+
+      // ==========================================
+      // 8. 互動控制事件（滑鼠、觸控、滾輪、按鈕、滑桿）
+      // ==========================================
+      function updatePlayUI() {
+        if (state.isPlaying) {
+          playPauseIcon.textContent = '⏸';
+          playPauseText.textContent = '暫停旋轉';
+          statusBadge.textContent = '自動旋轉中';
+          statusBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        } else {
+          playPauseIcon.textContent = '▶';
+          playPauseText.textContent = '開始旋轉';
+          statusBadge.textContent = '已暫停（可手動拖曳）';
+          statusBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-300 border border-slate-600/50';
+        }
+      }
+
+      function setDragMode(mode) {
+        state.dragMode = mode;
+        if (mode === '4D') {
+          mode4DBtn.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all bg-purple-500/80 text-white shadow-[0_0_14px_rgba(168,85,247,0.45)]';
+          mode3DBtn.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-white/10';
+        } else {
+          mode3DBtn.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all bg-cyan-500/80 text-white shadow-[0_0_14px_rgba(0,210,255,0.45)]';
+          mode4DBtn.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-white/10';
+        }
+      }
+
+      mode4DBtn.addEventListener('click', () => setDragMode('4D'));
+      mode3DBtn.addEventListener('click', () => setDragMode('3D'));
+
+      playPauseBtn.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        // 若目前所有自動旋轉速率皆為 0，按下播放時自動啟用經典 XW 翻轉
+        const hasRate = Object.values(state.autoRates).some((r) => r !== 0);
+        if (state.isPlaying && !hasRate) {
+          state.autoRates.xw = 0.6;
+        }
+        updatePlayUI();
+      });
+
+      highlightCellsBtn.addEventListener('click', () => {
+        state.highlightCells = !state.highlightCells;
+        if (state.highlightCells) {
+          highlightCellsBtn.className = 'flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-500/25 border border-rose-400/60 text-rose-100 text-xs sm:text-sm font-medium shadow-[0_0_12px_rgba(255,77,109,0.25)] transition-all active:scale-95';
+        } else {
+          highlightCellsBtn.className = 'flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-200 text-xs sm:text-sm font-medium transition-all active:scale-95';
+        }
+      });
+
+      // 預設模式按鈕
+      presetClassicBtn.addEventListener('click', () => {
+        state.angles = { xw: 0, yw: 0, zw: 0, xy: 0, xz: 22 * DEG2RAD, yz: 16 * DEG2RAD };
+        state.autoRates = { xw: 0.65, yw: 0, zw: 0, xy: 0, xz: 0, yz: 0 };
+        state.isPlaying = true;
+        updatePlayUI();
+        syncSlidersUI();
+      });
+
+      presetDoubleBtn.addEventListener('click', () => {
+        state.autoRates = { xw: 0.55, yw: 0, zw: 0, xy: 0, xz: 0, yz: 0.55 };
+        state.isPlaying = true;
+        updatePlayUI();
+      });
+
+      presetResetBtn.addEventListener('click', () => {
+        state.angles = { xw: 0, yw: 0, zw: 0, xy: 0, xz: 20 * DEG2RAD, yz: 15 * DEG2RAD };
+        state.autoRates = { xw: 0.55, yw: 0, zw: 0, xy: 0, xz: 0.22, yz: 0 };
+        state.isPlaying = false;
+        state.zoom = 1.0;
+        state.wDist = 3.0;
+        wPerspSlider.value = 3.0;
+        wDistVal.textContent = '標準';
+        zoomDisplay.textContent = '縮放 100%';
+        updatePlayUI();
+        syncSlidersUI();
+      });
+
+      // 速度滑桿
+      speedSlider.addEventListener('input', (e) => {
+        state.speedMultiplier = parseFloat(e.target.value);
+        speedVal.textContent = `${state.speedMultiplier.toFixed(1)}x`;
+      });
+
+      // w 軸透視強度滑桿
+      wPerspSlider.addEventListener('input', (e) => {
+        state.wDist = parseFloat(e.target.value);
+        if (state.wDist < 2.6) wDistVal.textContent = '強烈';
+        else if (state.wDist > 3.8) wDistVal.textContent = '平緩';
+        else wDistVal.textContent = '標準';
+      });
+
+      // 六個角度手動滑桿
+      for (const plane in angleSliders) {
+        angleSliders[plane].addEventListener('input', (e) => {
+          const deg = parseFloat(e.target.value);
+          state.angles[plane] = deg * DEG2RAD;
+          angleLabels[plane].textContent = `${Math.round(deg)}°`;
+        });
+      }
+
+      // 畫布滑鼠拖曳
+      canvasContainer.addEventListener('mousedown', (e) => {
+        state.isDragging = true;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastPointer.x;
+        const dy = e.clientY - state.lastPointer.y;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+
+        const sensitivity = 0.008;
+        if (state.dragMode === '4D') {
+          state.angles.xw += dx * sensitivity;
+          state.angles.yw += dy * sensitivity;
+        } else {
+          state.angles.xz += dx * sensitivity;
+          state.angles.yz += dy * sensitivity;
+        }
+        syncSlidersUI();
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.isDragging = false;
+      });
+
+      // 滑鼠滾輪縮放
+      canvasContainer.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+        state.zoom = Math.max(0.45, Math.min(2.4, state.zoom * zoomFactor));
+        zoomDisplay.textContent = `縮放 ${Math.round(state.zoom * 100)}%`;
+      }, { passive: false });
+
+      // 觸控單指拖曳與雙指縮放
+      function getTouchDist(touches) {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot(dx, dy);
+      }
+
+      canvasContainer.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          state.isDragging = true;
+          state.lastPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (e.touches.length === 2) {
+          state.isDragging = false;
+          state.pinchStartDist = getTouchDist(e.touches);
+          state.pinchStartZoom = state.zoom;
+        }
+      }, { passive: true });
+
+      canvasContainer.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && state.isDragging) {
+          const dx = e.touches[0].clientX - state.lastPointer.x;
+          const dy = e.touches[0].clientY - state.lastPointer.y;
+          state.lastPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+
+          const sensitivity = 0.009;
+          if (state.dragMode === '4D') {
+            state.angles.xw += dx * sensitivity;
+            state.angles.yw += dy * sensitivity;
+          } else {
+            state.angles.xz += dx * sensitivity;
+            state.angles.yz += dy * sensitivity;
+          }
+          syncSlidersUI();
+        } else if (e.touches.length === 2 && state.pinchStartDist) {
+          const dist = getTouchDist(e.touches);
+          const ratio = dist / state.pinchStartDist;
+          state.zoom = Math.max(0.45, Math.min(2.4, state.pinchStartZoom * ratio));
+          zoomDisplay.textContent = `縮放 ${Math.round(state.zoom * 100)}%`;
+        }
+      }, { passive: true });
+
+      canvasContainer.addEventListener('touchend', () => {
+        state.isDragging = false;
+        state.pinchStartDist = null;
+      });
+
+      // 初始化啟動
+      window.onload = function () {
+        resizeCanvas();
+        syncSlidersUI();
+        updatePlayUI();
+        lastTime = performance.now();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
