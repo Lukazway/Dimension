@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>4D 超立方體展開視覺化</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #070b14;
+      color: #e2e8f0;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* 深空科幻背景 */
+    .space-bg {
+      background:
+        radial-gradient(circle at 30% 40%, rgba(56, 189, 248, 0.10) 0%, transparent 45%),
+        radial-gradient(circle at 70% 35%, rgba(168, 85, 247, 0.11) 0%, transparent 48%),
+        radial-gradient(circle at 50% 82%, rgba(251, 191, 36, 0.08) 0%, transparent 48%),
+        #070b14;
+    }
+
+    /* 玻璃擬態面板 */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    /* 主折疊滑桿 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.35), rgba(168, 85, 247, 0.45), rgba(251, 191, 36, 0.55));
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #a855f7;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.75);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #a855f7;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.75);
+      transition: transform 0.15s ease;
+    }
+
+    /* 捲軸美化 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+
+    canvas {
+      touch-action: none;
+      display: block;
+    }
+  </style>
+</head>
+<body class="space-bg min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+
+  <div class="flex flex-col lg:flex-row w-full flex-1 lg:h-full overflow-hidden">
+
+    <!-- 左側 / 上方：3D/4D 互動畫布 -->
+    <main class="relative flex-1 min-h-[58vh] lg:min-h-0 flex flex-col">
+
+      <!-- 頂部浮動資訊列 -->
+      <header class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto shadow-lg">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-cyan-400 via-purple-400 to-amber-400 shadow-[0_0_10px_#fbbf24]"></span>
+            <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">4D 超立方體 ⇄ 3D 立方體</h1>
+          </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl px-3.5 py-2 pointer-events-auto shadow-lg flex items-center gap-3 text-xs">
+          <span class="text-slate-400">折疊角度 θ：</span>
+          <span id="thetaBadge" class="font-mono font-bold text-amber-300 text-sm">0.0°</span>
+          <span id="stateTag" class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">3D 立方體（完全展開）</span>
+        </div>
+      </header>
+
+      <!-- Canvas 渲染區 -->
+      <div id="canvasContainer" class="relative w-full flex-1 cursor-grab active:cursor-grabbing">
+        <canvas id="sceneCanvas" class="w-full h-full"></canvas>
+      </div>
+
+      <!-- 底部操作提示 -->
+      <div class="absolute bottom-3 left-3 right-3 z-10 flex items-end justify-between gap-2 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 pointer-events-auto shadow-lg text-xs text-slate-300">
+          🖱️ 拖曳旋轉 3D 視角・滾輪 / 雙指縮放
+        </div>
+        <button id="resetCamBtn"
+          class="glass-panel rounded-xl px-3 py-2 pointer-events-auto shadow-lg text-xs font-medium text-slate-200 hover:bg-white/10 transition active:scale-95">
+          ↺ 重設視角
+        </button>
+      </div>
+    </main>
+
+    <!-- 右側 / 下方：控制面板 -->
+    <aside class="glass-panel w-full lg:w-[380px] xl:w-[400px] flex flex-col border-t lg:border-t-0 lg:border-l border-slate-700/40 lg:h-full overflow-hidden">
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 space-y-5">
+
+        <!-- 區塊 1：展開 / 折疊主控制 -->
+        <section class="space-y-3 rounded-2xl bg-slate-900/55 border border-slate-700/50 p-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">4D 空間折疊控制</h2>
+            <span id="foldPercent" class="font-mono text-xs font-bold text-purple-300">展開 100%</span>
+          </div>
+
+          <!-- 大型主滑桿：0 = 展開成立方體, 100 = 折疊成超立方體 -->
+          <div>
+            <input id="foldSlider" type="range" min="0" max="100" step="0.2" value="0" class="w-full" />
+            <div class="flex justify-between text-[11px] font-medium mt-1.5">
+              <span class="text-cyan-300">3D 立方體（展開）</span>
+              <span class="text-amber-300">4D 超立方體（折疊）</span>
+            </div>
+          </div>
+
+          <!-- 播放與快捷按鈕 -->
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button id="playFoldBtn"
+              class="col-span-3 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-md transition active:scale-95">
+              <span id="playIcon">▶</span>
+              <span id="playText">播放自動折疊 / 展開動畫</span>
+            </button>
+            <button id="btnUnfold"
+              class="col-span-1.5 py-2 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-medium transition active:scale-95"
+              style="grid-column: span 1 / span 1;">
+              一鍵展開
+            </button>
+            <button id="btnHalf"
+              class="py-2 px-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-slate-200 text-xs font-medium transition active:scale-95">
+              半折疊 45°
+            </button>
+            <button id="btnFold"
+              class="py-2 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-medium transition active:scale-95">
+              一鍵折疊
+            </button>
+          </div>
+        </section>
+
+        <!-- 區塊 2：逐一數出 8 個 3D 立方體 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">逐一數出 8 個 3D 立方體</h2>
+            <button id="btnShowAll"
+              class="text-xs px-2.5 py-1 rounded-lg bg-purple-500/25 border border-purple-400/50 text-purple-200 font-medium transition active:scale-95">
+              全部顯示 (8/8)
+            </button>
+          </div>
+
+          <!-- 醒目的 #8 專屬鎖定按鈕 -->
+          <button id="btnFocus8"
+            class="w-full flex items-center justify-between px-3.5 py-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-400/60 text-left shadow-[0_0_16px_rgba(251,191,36,0.18)] transition active:scale-[0.98]">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-xs font-bold">8</span>
+                <span class="text-sm font-bold text-amber-300">鎖定「消失的第 8 塊」</span>
+              </div>
+              <p class="text-[11px] text-amber-100/80 mt-0.5">點擊後拉動滑桿，親眼見證它翻轉成最外層大立方體！</p>
+            </div>
+            <span class="text-amber-300 text-lg">★</span>
+          </button>
+
+          <!-- #1 ~ #8 網格按鈕 -->
+          <div id="cellButtonsGrid" class="grid grid-cols-4 gap-2">
+            <!-- 由 JS 動態生成 #1 ~ #8 按鈕 -->
+          </div>
+
+          <!-- 當前選中立方體的幾何角色說明卡 -->
+          <div id="cellInfoCard" class="rounded-2xl bg-slate-900/60 border border-slate-700/50 p-3.5 space-y-1.5">
+            <div class="flex items-center gap-2">
+              <span id="infoDot" class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+              <h3 id="infoTitle" class="text-xs sm:text-sm font-bold text-white">目前顯示：全部 8 個 3D 立方體</h3>
+            </div>
+            <p id="infoDesc" class="text-xs leading-relaxed text-slate-300">
+              在完全展開的「立方體」中，你可以清楚數出 8 個大小完全相同的 3D 立方體。拉動上方滑桿，觀察它們如何沿著第四維度（w 軸）折疊成超立方體。
+            </p>
+          </div>
+        </section>
+
+        <!-- 區塊 3：視覺輔助開關 -->
+        <section class="space-y-2.5 rounded-2xl bg-slate-900/45 border border-slate-700/40 p-3.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">視覺輔助開關</h2>
+
+          <label class="flex items-center justify-between cursor-pointer select-none py-1">
+            <div>
+              <div class="text-xs sm:text-sm font-medium text-slate-200">微縮間隙（方便計數）</div>
+              <div class="text-[11px] text-slate-400">將每個立方體微縮 12%，清楚看見 8 塊邊界</div>
+            </div>
+            <input id="toggleGap" type="checkbox" checked class="w-4 h-4 accent-purple-500 rounded cursor-pointer" />
+          </label>
+
+          <div class="border-t border-slate-700/40"></div>
+
+          <label class="flex items-center justify-between cursor-pointer select-none py-1">
+            <div>
+              <div class="text-xs sm:text-sm font-medium text-slate-200">顯示 1 ~ 8 編號標籤</div>
+              <div class="text-[11px] text-slate-400">在每個立方體中心標記編號</div>
+            </div>
+            <input id="toggleLabels" type="checkbox" checked class="w-4 h-4 accent-purple-500 rounded cursor-pointer" />
+          </label>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * 4D 超立方體 ⇄ 3D 立方體（8 個 3D 立方體展開與精確 4D 折疊）
+     * 使用純 HTML5 Canvas 2D 進行高精度 4D->3D->2D 透視投影與畫家演算法排序
+     */
+    (function () {
+      // ==========================================
+      // 1. 定義 8 個 3D 立方體（立方體配置）
+      // ==========================================
+      const CELLS = [
+        {
+          id: 1,
+          shortName: '中心',
+          title: '#1 中心立方體（內層核心）',
+          desc: '始終停留在 w = -1 的位置不動。折疊完成後，它就是你在超立方體投影裡看到的「最內層小立方體」。',
+          center: [0, 0, 0],
+          color: { r: 56, g: 189, b: 248 },   // 天藍
+          hex: '#38bdf8',
+          type: 'center'
+        },
+        {
+          id: 2,
+          shortName: '右側 +X',
+          title: '#2 右側立方體（+X 側牆）',
+          desc: '以 x = +1 面為鉸鏈向 +w 方向折疊 90°。折疊後變成超立方體右側的「梯形柱體」側牆。',
+          center: [2, 0, 0],
+          color: { r: 129, g: 140, b: 248 },  // 靛紫
+          hex: '#818cf8',
+          type: 'px'
+        },
+        {
+          id: 3,
+          shortName: '左側 -X',
+          title: '#3 左側立方體（-X 側牆）',
+          desc: '以 x = -1 面為鉸鏈向 +w 方向折疊 90°。折疊後變成超立方體左側的「梯形柱體」側牆。',
+          center: [-2, 0, 0],
+          color: { r: 168, g: 85, b: 247 },   // 紫羅蘭
+          hex: '#a855f7',
+          type: 'nx'
+        },
+        {
+          id: 4,
+          shortName: '上方 +Y',
+          title: '#4 上方立方體（+Y 側牆）',
+          desc: '以 y = +1 面為鉸鏈向 +w 方向折疊 90°。折疊後變成超立方體上方的「梯形柱體」側牆。',
+          center: [0, 2, 0],
+          color: { r: 52, g: 211, b: 153 },   // 翡翠綠
+          hex: '#34d399',
+          type: 'py'
+        },
+        {
+          id: 5,
+          shortName: '下方 -Y',
+          title: '#5 下方立方體（-Y 側牆）',
+          desc: '以 y = -1 面為鉸鏈向 +w 方向折疊 90°，同時帶著接在它底下的 #8 一起往上翻轉。',
+          center: [0, -2, 0],
+          color: { r: 45, g: 212, b: 191 },   // 青綠
+          hex: '#2dd4bf',
+          type: 'ny'
+        },
+        {
+          id: 6,
+          shortName: '前方 +Z',
+          title: '#6 前方立方體（+Z 側牆）',
+          desc: '以 z = +1 面為鉸鏈向 +w 方向折疊 90°。折疊後變成超立方體前方的「梯形柱體」側牆。',
+          center: [0, 0, 2],
+          color: { r: 244, g: 114, b: 182 },  // 粉紅
+          hex: '#f472b6',
+          type: 'pz'
+        },
+        {
+          id: 7,
+          shortName: '後方 -Z',
+          title: '#7 後方立方體（-Z 側牆）',
+          desc: '以 z = -1 面為鉸鏈向 +w 方向折疊 90°。折疊後變成超立方體後方的「梯形柱體」側牆。',
+          center: [0, 0, -2],
+          color: { r: 251, g: 113, b: 133 },  // 玫瑰紅
+          hex: '#fb7185',
+          type: 'nz'
+        },
+        {
+          id: 8,
+          shortName: '第 8 塊 ★',
+          title: '#8 最底端立方體（消失的第 8 塊 / 最外層大立方體）',
+          desc: '透過雙重鉸鏈共翻轉 180° 抵達 w = +1！因為它離 4D 觀測者最近，透視投影會讓它放大並包住其他 7 塊，變成整個超立方體的「最外層大框」。',
+          center: [0, -4, 0],
+          color: { r: 251, g: 191, b: 36 },   // 耀眼金色
+          hex: '#fbbf24',
+          type: 'outer'
+        }
+      ];
+
+      // 單位立方體的 8 個局部頂點 (-1 或 +1)
+      const LOCAL_VERTS = [
+        [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+        [-1, -1,  1], [1, -1,  1], [1, 1,  1], [-1, 1,  1]
+      ];
+
+      // 立方體的 6 個面（每面 4 個頂點索引）
+      const CUBE_FACES = [
+        [0, 1, 2, 3], // -Z
+        [4, 5, 6, 7], // +Z
+        [0, 1, 5, 4], // -Y
+        [2, 3, 7, 6], // +Y
+        [0, 3, 7, 4], // -X
+        [1, 2, 6, 5]  // +X
+      ];
+
+      // 立方體的 12 條邊
+      const CUBE_EDGES = [
+        [0,1],[1,2],[2,3],[3,0],
+        [4,5],[5,6],[6,7],[7,4],
+        [0,4],[1,5],[2,6],[3,7]
+      ];
+
+      // ==========================================
+      // 2. 狀態管理與 DOM 參照
+      // ==========================================
+      const canvas = document.getElementById('sceneCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasContainer = document.getElementById('canvasContainer');
+
+      const foldSlider = document.getElementById('foldSlider');
+      const foldPercent = document.getElementById('foldPercent');
+      const thetaBadge = document.getElementById('thetaBadge');
+      const stateTag = document.getElementById('stateTag');
+
+      const playFoldBtn = document.getElementById('playFoldBtn');
+      const playIcon = document.getElementById('playIcon');
+      const playText = document.getElementById('playText');
+      const btnUnfold = document.getElementById('btnUnfold');
+      const btnHalf = document.getElementById('btnHalf');
+      const btnFold = document.getElementById('btnFold');
+      const btnShowAll = document.getElementById('btnShowAll');
+      const btnFocus8 = document.getElementById('btnFocus8');
+      const resetCamBtn = document.getElementById('resetCamBtn');
+      const cellButtonsGrid = document.getElementById('cellButtonsGrid');
+
+      const infoDot = document.getElementById('infoDot');
+      const infoTitle = document.getElementById('infoTitle');
+      const infoDesc = document.getElementById('infoDesc');
+      const toggleGap = document.getElementById('toggleGap');
+      const toggleLabels = document.getElementById('toggleLabels');
+
+      const state = {
+        foldProgress: 0,      // 0 = 完全展開 (立方體), 1 = 完全折疊 (超立方體)
+        isPlaying: false,
+        playDir: 1,           // 1 = 折疊中, -1 = 展開中
+        pauseTimer: 0,        // 在端點短暫停留時間
+        selectedCell: null,   // null = 全部顯示, 1..8 = 高亮指定立方體
+        gapEnabled: true,
+        showLabels: true,
+        // 3D 攝影機視角（弧度）
+        yaw: 0.52,
+        pitch: 0.34,
+        zoom: 1.0,
+        isDragging: false,
+        lastPointer: { x: 0, y: 0 },
+        pinchDist: null,
+        pinchZoom: 1.0
+      };
+
+      // ==========================================
+      // 3. 精確的 4D 空間折疊數學函式
+      // ==========================================
+      function foldPoint4D(cellType, x, y, z, theta) {
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        let nx = x, ny = y, nz = z, nw = -1;
+
+        if (cellType === 'center') {
+          return { x: nx, y: ny, z: nz, w: -1 };
+        } else if (cellType === 'px') {
+          const u = x - 1;
+          nx = 1 + u * c;
+          nw = -1 + u * s;
+        } else if (cellType === 'nx') {
+          const u = x + 1;
+          nx = -1 + u * c;
+          nw = -1 - u * s;
+        } else if (cellType === 'py') {
+          const u = y - 1;
+          ny = 1 + u * c;
+          nw = -1 + u * s;
+        } else if (cellType === 'ny') {
+          const u = y + 1;
+          ny = -1 + u * c;
+          nw = -1 - u * s;
+        } else if (cellType === 'pz') {
+          const u = z - 1;
+          nz = 1 + u * c;
+          nw = -1 + u * s;
+        } else if (cellType === 'nz') {
+          const u = z + 1;
+          nz = -1 + u * c;
+          nw = -1 - u * s;
+        } else if (cellType === 'outer') {
+          // 雙重鉸鏈折疊：
+          // 1. 先繞著與 #5 相連的 (y = -3, w = -1) 旋轉 θ
+          const u = y + 3;
+          const y1 = -3 + u * c;
+          const w1 = -1 - u * s;
+          // 2. 再跟著 #5 繞著 (y = -1, w = -1) 旋轉 θ
+          const v = y1 + 1;
+          const dw = w1 + 1;
+          ny = -1 + v * c + dw * s;
+          nw = -1 - v * s + dw * c;
+        }
+        return { x: nx, y: ny, z: nz, w: nw };
+      }
+
+      // 4D -> 3D 透視投影 + 3D 攝影機旋轉 + 3D -> 2D 透視投影
+      function projectPoint(p4, cx, cy, baseScale) {
+        // 4D 透視投影（d = 3.2，讓 w = +1 的 #8 自然放大成最外層大立方體）
+        const d4 = 3.2;
+        const scale4 = d4 / Math.max(0.4, d4 - p4.w);
+        const x3 = p4.x * scale4;
+        // 展開時立方體偏下方 (y 範圍 -5 到 +3)，隨折疊進度平滑置中
+        const yOffset = 1.0 * (1 - state.foldProgress);
+        const y3 = (p4.y + yOffset) * scale4;
+        const z3 = p4.z * scale4;
+
+        // 3D 攝影機旋轉（先繞 Y 軸 yaw，再繞 X 軸 pitch）
+        const cyaw = Math.cos(state.yaw), syaw = Math.sin(state.yaw);
+        const rx = x3 * cyaw - z3 * syaw;
+        const rz1 = x3 * syaw + z3 * cyaw;
+
+        const cpitch = Math.cos(state.pitch), spitch = Math.sin(state.pitch);
+        const ry = y3 * cpitch - rz1 * spitch;
+        const rz = y3 * spitch + rz1 * cpitch;
+
+        // 3D -> 2D 透視投影
+        const camDist = 11.5;
+        const scale3 = camDist / Math.max(1.2, camDist - rz);
+        const sx = cx + rx * scale3 * baseScale;
+        const sy = cy - ry * scale3 * baseScale;
+
+        return { sx, sy, rz, w: p4.w, scale: scale4 * scale3 };
+      }
+
+      // ==========================================
+      // 4. 畫布尺寸適配 (HiDPI)
+      // ==========================================
+      let cw = 0, ch = 0;
+      function resizeCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cw = rect.width;
+        ch = rect.height;
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      // ==========================================
+      // 5. 渲染主迴圈（畫家演算法排序）
+      // ==========================================
+      function rgba(c, a) {
+        return `rgba(${c.r}, ${c.g}, ${c.b}, ${a.toFixed(3)})`;
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, cw, ch);
+
+        const cx = cw / 2;
+        const cy = ch / 2;
+        // 展開時立方體較高，自動微調縮放讓整體都在視野內
+        const foldScaleAdjust = 1.0 + 0.35 * state.foldProgress;
+        const baseScale = Math.min(cw, ch) * 0.088 * state.zoom * foldScaleAdjust;
+        const theta = state.foldProgress * (Math.PI / 2);
+        const localScale = state.gapEnabled ? 0.88 : 1.0;
+
+        const drawFaces = [];
+        const drawEdges = [];
+        const cellCenters = [];
+
+        // 計算全部 8 個立方體的頂點與面
+        CELLS.forEach((cell) => {
+          const isSelected = state.selectedCell === cell.id;
+          const isDimmed = state.selectedCell !== null && !isSelected;
+
+          // 投影 8 個頂點
+          const projVerts = LOCAL_VERTS.map(([lx, ly, lz]) => {
+            const x = cell.center[0] + lx * localScale;
+            const y = cell.center[1] + ly * localScale;
+            const z = cell.center[2] + lz * localScale;
+            const p4 = foldPoint4D(cell.type, x, y, z, theta);
+            return projectPoint(p4, cx, cy, baseScale);
+          });
+
+          // 投影中心點（用來放 1~8 編號標籤）
+          const centerP4 = foldPoint4D(cell.type, cell.center[0], cell.center[1], cell.center[2], theta);
+          const centerProj = projectPoint(centerP4, cx, cy, baseScale);
+          cellCenters.push({ cell, proj: centerProj, isSelected, isDimmed });
+
+          // 收集 6 個面
+          CUBE_FACES.forEach((indices) => {
+            const pts = indices.map((i) => projVerts[i]);
+            const avgZ = (pts[0].rz + pts[1].rz + pts[2].rz + pts[3].rz) / 4;
+            drawFaces.push({ pts, avgZ, cell, isSelected, isDimmed });
+          });
+
+          // 收集 12 條邊
+          CUBE_EDGES.forEach(([i, j]) => {
+            const p1 = projVerts[i];
+            const p2 = projVerts[j];
+            const avgZ = (p1.rz + p2.rz) / 2;
+            drawEdges.push({ p1, p2, avgZ, cell, isSelected, isDimmed });
+          });
+        });
+
+        // 1. 繪製所有面（由遠到近排序；被淡化的先畫，高亮的後畫）
+        drawFaces.sort((a, b) => {
+          if (a.isDimmed !== b.isDimmed) return a.isDimmed ? -1 : 1;
+          return a.avgZ - b.avgZ;
+        });
+
+        drawFaces.forEach(({ pts, cell, isSelected, isDimmed }) => {
+          if (isDimmed) return; // 淡化狀態下不填滿面，只留極淡線框以保持畫面極度乾淨
+
+          ctx.beginPath();
+          ctx.moveTo(pts[0].sx, pts[0].sy);
+          ctx.lineTo(pts[1].sx, pts[1].sy);
+          ctx.lineTo(pts[2].sx, pts[2].sy);
+          ctx.lineTo(pts[3].sx, pts[3].sy);
+          ctx.closePath();
+
+          // #8 在折疊成最外層大立方體時稍微降低面透明度，避免遮擋內部 7 塊
+          let alpha = isSelected ? 0.28 : (cell.id === 8 ? 0.16 - 0.06 * state.foldProgress : 0.18);
+          ctx.fillStyle = rgba(cell.color, alpha);
+          ctx.fill();
+        });
+
+        // 2. 繪製所有邊線
+        drawEdges.sort((a, b) => {
+          if (a.isDimmed !== b.isDimmed) return a.isDimmed ? -1 : 1;
+          return a.avgZ - b.avgZ;
+        });
+
+        ctx.lineCap = 'round';
+        drawEdges.forEach(({ p1, p2, cell, isSelected, isDimmed }) => {
+          ctx.beginPath();
+          ctx.moveTo(p1.sx, p1.sy);
+          ctx.lineTo(p2.sx, p2.sy);
+
+          if (isDimmed) {
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.lineWidth = 1.0;
+          } else if (isSelected) {
+            ctx.strokeStyle = rgba(cell.color, 0.98);
+            ctx.lineWidth = cell.id === 8 ? 3.2 : 2.8;
+          } else {
+            ctx.strokeStyle = rgba(cell.color, cell.id === 8 ? 0.92 : 0.82);
+            ctx.lineWidth = cell.id === 8 ? 2.4 : 1.7;
+          }
+          ctx.stroke();
+        });
+
+        // 3. 繪製 1 ~ 8 編號標籤
+        if (state.showLabels) {
+          cellCenters.sort((a, b) => a.proj.rz - b.proj.rz);
+          cellCenters.forEach(({ cell, proj, isSelected, isDimmed }) => {
+            if (isDimmed) return;
+            const r = isSelected ? 15 : 12;
+
+            // 外圈光暈
+            ctx.beginPath();
+            ctx.arc(proj.sx, proj.sy, r + 3, 0, Math.PI * 2);
+            ctx.fillStyle = rgba(cell.color, isSelected ? 0.35 : 0.18);
+            ctx.fill();
+
+            // 標籤圓底
+            ctx.beginPath();
+            ctx.arc(proj.sx, proj.sy, r, 0, Math.PI * 2);
+            ctx.fillStyle = isSelected ? cell.hex : 'rgba(15, 23, 42, 0.88)';
+            ctx.fill();
+            ctx.lineWidth = isSelected ? 2 : 1.5;
+            ctx.strokeStyle = cell.hex;
+            ctx.stroke();
+
+            // 編號文字
+            ctx.font = `700 ${isSelected ? 13 : 11}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = isSelected ? '#090d16' : '#ffffff';
+            ctx.fillText(String(cell.id), proj.sx, proj.sy + 0.5);
+          });
+        }
+      }
+
+      // ==========================================
+      // 6. UI 同步與動畫迴圈
+      // ==========================================
+      function updateFoldUI() {
+        const pct = Math.round(state.foldProgress * 100);
+        const deg = (state.foldProgress * 90).toFixed(1);
+        foldSlider.value = pct;
+        thetaBadge.textContent = `${deg}°`;
+
+        if (pct === 0) {
+          foldPercent.textContent = '完全展開 (0%)';
+          stateTag.textContent = '3D 立方體';
+          stateTag.className = 'px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium';
+        } else if (pct === 100) {
+          foldPercent.textContent = '完全折疊 (100%)';
+          stateTag.textContent = '4D 超立方體';
+          stateTag.className = 'px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium';
+        } else {
+          foldPercent.textContent = `折疊進度 ${pct}%`;
+          stateTag.textContent = '4D 空間折疊中';
+          stateTag.className = 'px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium';
+        }
+      }
+
+      function updatePlayBtnUI() {
+        if (state.isPlaying) {
+          playIcon.textContent = '⏸';
+          playText.textContent = '暫停自動折疊動畫';
+        } else {
+          playIcon.textContent = '▶';
+          playText.textContent = '播放自動折疊 / 展開動畫';
+        }
+      }
+
+      function selectCell(id) {
+        state.selectedCell = id;
+        // 更新網格按鈕樣式
+        document.querySelectorAll('.cell-btn').forEach((btn) => {
+          const btnId = Number(btn.dataset.id);
+          const cell = CELLS.find((c) => c.id === btnId);
+          if (btnId === id) {
+            btn.style.borderColor = cell.hex;
+            btn.style.backgroundColor = rgba(cell.color, 0.28);
+            btn.classList.add('text-white', 'shadow-md');
+          } else {
+            btn.style.borderColor = 'rgba(148, 163, 184, 0.22)';
+            btn.style.backgroundColor = 'rgba(30, 41, 59, 0.6)';
+            btn.classList.remove('text-white', 'shadow-md');
+          }
+        });
+
+        // 更新說明卡
+        if (id === null) {
+          infoDot.style.backgroundColor = '#a855f7';
+          infoTitle.textContent = '目前顯示：全部 8 個 3D 立方體';
+          infoDesc.textContent = '在完全展開的「立方體」中，你可以清楚數出 8 個大小完全相同的 3D 立方體。拉動上方滑桿，觀察它們如何沿著第四維度（w 軸）折疊成超立方體。';
+        } else {
+          const cell = CELLS.find((c) => c.id === id);
+          infoDot.style.backgroundColor = cell.hex;
+          infoTitle.textContent = cell.title;
+          infoDesc.textContent = cell.desc;
+        }
+      }
+
+      // 生成 #1 ~ #8 按鈕
+      CELLS.forEach((cell) => {
+        const btn = document.createElement('button');
+        btn.className = 'cell-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl border border-slate-700/60 bg-slate-800/60 hover:bg-slate-700/70 text-slate-300 transition active:scale-95';
+        btn.dataset.id = cell.id;
+        btn.innerHTML = `
+          <span class="text-xs font-bold" style="color:${cell.hex}">#${cell.id}</span>
+          <span class="text-[10px] mt-0.5 truncate max-w-full">${cell.shortName}</span>
+        `;
+        btn.addEventListener('click', () => selectCell(cell.id));
+        cellButtonsGrid.appendChild(btn);
+      });
+
+      // 動畫迴圈
+      let lastTime = performance.now();
+      function animate(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        if (state.isPlaying) {
+          if (state.pauseTimer > 0) {
+            state.pauseTimer -= dt;
+          } else {
+            state.foldProgress += state.playDir * dt * 0.36;
+            if (state.foldProgress >= 1) {
+              state.foldProgress = 1;
+              state.playDir = -1;
+              state.pauseTimer = 1.2; // 折疊完成後停留 1.2 秒方便觀察
+            } else if (state.foldProgress <= 0) {
+              state.foldProgress = 0;
+              state.playDir = 1;
+              state.pauseTimer = 1.2; // 展開完成後停留 1.2 秒方便計數
+            }
+            updateFoldUI();
+          }
+        }
+
+        render();
+        requestAnimationFrame(animate);
+      }
+
+      // ==========================================
+      // 7. 互動事件監聽
+      // ==========================================
+      foldSlider.addEventListener('input', (e) => {
+        state.isPlaying = false;
+        updatePlayBtnUI();
+        state.foldProgress = parseFloat(e.target.value) / 100;
+        updateFoldUI();
+      });
+
+      playFoldBtn.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        state.pauseTimer = 0;
+        updatePlayBtnUI();
+      });
+
+      btnUnfold.addEventListener('click', () => {
+        state.isPlaying = false;
+        state.foldProgress = 0;
+        updatePlayBtnUI();
+        updateFoldUI();
+      });
+
+      btnHalf.addEventListener('click', () => {
+        state.isPlaying = false;
+        state.foldProgress = 0.5;
+        updatePlayBtnUI();
+        updateFoldUI();
+      });
+
+      btnFold.addEventListener('click', () => {
+        state.isPlaying = false;
+        state.foldProgress = 1;
+        updatePlayBtnUI();
+        updateFoldUI();
+      });
+
+      btnShowAll.addEventListener('click', () => selectCell(null));
+      btnFocus8.addEventListener('click', () => selectCell(8));
+
+      toggleGap.addEventListener('change', (e) => {
+        state.gapEnabled = e.target.checked;
+      });
+      toggleLabels.addEventListener('change', (e) => {
+        state.showLabels = e.target.checked;
+      });
+
+      resetCamBtn.addEventListener('click', () => {
+        state.yaw = 0.52;
+        state.pitch = 0.34;
+        state.zoom = 1.0;
+      });
+
+      // 滑鼠拖曳旋轉 3D 視角
+      canvasContainer.addEventListener('mousedown', (e) => {
+        state.isDragging = true;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastPointer.x;
+        const dy = e.clientY - state.lastPointer.y;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+        state.yaw += dx * 0.008;
+        state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch + dy * 0.008));
+      });
+      window.addEventListener('mouseup', () => { state.isDragging = false; });
+
+      // 滑鼠滾輪縮放
+      canvasContainer.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.zoom = Math.max(0.45, Math.min(2.2, state.zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
+      }, { passive: false });
+
+      // 觸控旋轉與雙指縮放
+      function getTouchDist(t) {
+        return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      }
+      canvasContainer.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          state.isDragging = true;
+          state.lastPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (e.touches.length === 2) {
+          state.isDragging = false;
+          state.pinchDist = getTouchDist(e.touches);
+          state.pinchZoom = state.zoom;
+        }
+      }, { passive: true });
+
+      canvasContainer.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && state.isDragging) {
+          const dx = e.touches[0].clientX - state.lastPointer.x;
+          const dy = e.touches[0].clientY - state.lastPointer.y;
+          state.lastPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          state.yaw += dx * 0.009;
+          state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch + dy * 0.009));
+        } else if (e.touches.length === 2 && state.pinchDist) {
+          state.zoom = Math.max(0.45, Math.min(2.2, state.pinchZoom * (getTouchDist(e.touches) / state.pinchDist)));
+        }
+      }, { passive: true });
+
+      canvasContainer.addEventListener('touchend', () => {
+        state.isDragging = false;
+        state.pinchDist = null;
+      });
+
+      // 初始化
+      window.onload = function () {
+        resizeCanvas();
+        updateFoldUI();
+        updatePlayBtnUI();
+        lastTime = performance.now();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
