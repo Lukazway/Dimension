@@ -100,18 +100,18 @@
     <main class="relative flex-1 min-h-[58vh] lg:min-h-0 flex flex-col">
 
       <!-- 頂部浮動資訊列 -->
-      <header class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <header class="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
         <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto shadow-lg">
           <div class="flex items-center gap-2.5">
             <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-cyan-400 via-purple-400 to-amber-400 shadow-[0_0_10px_#fbbf24]"></span>
-            <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">4D 超立方體 ⇄ 3D 立方體</h1>
+            <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">4D ⇄ 3D</h1>
           </div>
         </div>
 
         <div class="glass-panel rounded-2xl px-3.5 py-2 pointer-events-auto shadow-lg flex items-center gap-3 text-xs">
-          <span class="text-slate-400">折疊角度 θ：</span>
+          <span class="text-slate-400">角度 θ：</span>
           <span id="thetaBadge" class="font-mono font-bold text-amber-300 text-sm">0.0°</span>
-          <span id="stateTag" class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">3D 立方體（完全展開）</span>
+          <span id="stateTag" class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">3D 立方體</span>
         </div>
       </header>
 
@@ -652,7 +652,7 @@
           stateTag.className = 'px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium';
         } else {
           foldPercent.textContent = `折疊進度 ${pct}%`;
-          stateTag.textContent = '4D 空間折疊中';
+          stateTag.textContent = '折疊中';
           stateTag.className = 'px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium';
         }
       }
